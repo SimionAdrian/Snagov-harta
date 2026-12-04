@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rețele apă-canal Snagov</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: instrument de lucru, sobru, ca un plan de rețea tipărit
+   IDEA: planșa de rețea apă (albastru) și canal (maro) pe fond cadastral gri
+   PICTURE: harta ocupă tot ecranul; panoul de straturi e legenda planșei
+   COLOUR and TYPE: albastru apă #0b6fb8, maro canal #8a4b14, accent roșu selecție #e5243b; Inter
+   LAYOUT: hartă full-screen, panou lateral rabatabil, pe telefon panou jos */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161c);--ink:light-dark(#12202b,#e6edf2);--mut:light-dark(#5b6b78,#93a3b0);--line:light-dark(#dfe5ea,#26313b);--map:light-dark(#f4f6f7,#1a2128);--acc:#e5243b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{display:grid;grid-template-columns:300px minmax(0,1fr);height:100%}
+#side{border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;background:var(--bg);z-index:500}
+#side header{padding:16px 16px 10px;border-bottom:1px solid var(--line)}
+#side h1{font-size:19px;line-height:1.15;margin:0 0 4px}
+#side .sub{color:var(--mut);font-size:13px;margin:0}
+#search{display:flex;gap:6px;margin-top:12px}
+#search input{flex:1;font:16px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.scl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;align-items:center;margin-top:12px;font-size:13px;color:var(--mut)}
+.scl input{font:600 16px Inter,sans-serif;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%;font-variant-numeric:tabular-nums}
+.scl input:focus,#search input:focus{outline:2px solid #0b6fb8;outline-offset:1px}
+#hits{max-height:180px;overflow:auto;font-size:13px}
+#hits button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);padding:7px 16px;cursor:pointer;font:inherit}
+#hits button:hover,#hits button:focus{background:light-dark(#eef4f9,#1c2833)}
+#layers{overflow:auto;padding:6px 0 16px;flex:1}
+.grp{margin:10px 16px 4px;font-weight:700;font-size:13px;color:var(--mut)}
+.ly{display:flex;align-items:center;gap:10px;padding:5px 16px;cursor:pointer;min-height:34px}
+.ly:hover{background:light-dark(#f3f6f8,#18212a)}
+.ly input{width:18px;height:18px;margin:0;accent-color:#0b6fb8}
+.sw{width:22px;height:12px;flex:none;display:inline-block}
+.ly .n{flex:1}.ly .c{color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+.ly.dis .n{color:var(--mut)}
+#bm{display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px}
+#bm button{font:13px Inter,sans-serif;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);cursor:pointer;min-height:32px}
+#bm button[aria-pressed=true]{background:#0b6fb8;color:#fff;border-color:#0b6fb8}
+#side footer{border-top:1px solid var(--line);padding:8px 16px;font-size:12px;color:var(--mut)}
+#map{height:100%;background:var(--map)}
+#toggle{display:none}
+.leaflet-popup-content{margin:12px 14px;font:13px/1.4 Inter,sans-serif;min-width:220px}
+.lbl{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-family:Inter,sans-serif;font-weight:600;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;pointer-events:none}
+.lbl.st{font-size:12px;color:#33414c;font-style:italic;letter-spacing:.02em}
+.pp h3{margin:0 0 2px;font-size:15px}.pp .t{color:#5b6b78;font-size:12px;margin-bottom:8px}
+.pp table{border-collapse:collapse;width:100%}
+.pp td{padding:3px 0;border-bottom:1px solid #e8ecef;vertical-align:top}
+.pp td:first-child{color:#5b6b78;padding-right:10px;white-space:nowrap}
+.pp td:last-child{text-align:right;font-weight:600}
+#coord{position:absolute;right:10px;bottom:22px;z-index:600;background:rgba(255,255,255,.88);color:#12202b;font-size:12px;padding:3px 8px;border-radius:4px;font-variant-numeric:tabular-nums}
+#load{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:700;background:#12202b;color:#fff;font-size:13px;padding:6px 12px;border-radius:999px;display:none}
+@media(max-width:700px){
+ #app{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
+ #side{position:absolute;left:0;right:0;bottom:0;max-height:62%;border-right:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);transform:translateY(calc(100% - 64px));transition:transform .25s}
+ #side.open{transform:none}
+ #toggle{display:block;position:absolute;right:12px;top:12px;font:600 13px Inter,sans-serif;border:0;background:#0b6fb8;color:#fff;border-radius:999px;padding:8px 14px;min-height:36px}
+ #side header{cursor:pointer}
+}
+</style>
+<div id="app">
+  <aside id="side">
+    <header>
+      <h1>Rețele apă-canal Snagov</h1>
+      <p class="sub">Click pe un obiect pentru atribute · Stereo 70 → WGS84</p>
+      <div class="scl"><label for="sc">Scara 1:</label><input id="sc" inputmode="numeric" autocomplete="off" title="Scrie scara și apasă Enter">
+        <label for="th">Toate straturile până la 1:</label><input id="th" inputmode="numeric" autocomplete="off" title="Sub această scară se văd doar conductele"></div>
+      <div id="search"><input id="q" type="search" placeholder="Caută ID, stradă, nr. topo…" aria-label="Căutare" autocomplete="off"></div>
+    </header>
+    <div id="hits"></div>
+    <div id="layers"></div>
+    <div class="grp">Fundal</div>
+    <div id="bm"></div>
+    <footer>INFRAVIA DESIGN · sursa: Snagov.gdb</footer>
+  </aside>
+  <div style="position:relative;min-height:0">
+    <div id="map"></div>
+    <div id="coord"></div>
+    <div id="load">Se încarcă…</div>
+    <button id="toggle" type="button">Straturi</button>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const AP='#f57c00', CA='#8a4b14', GR='#9aa5ad';
+// [fișier, etichetă, tip, culoare, vizibil inițial, zoom minim, grosime/rază]
+const Z2=1; // 1 = stratul apare doar sub pragul de scară; 0 = mereu vizibil
+let TH=5000; // pragul implicit: toate straturile de la 1:5.000 în jos
+try{const v=+localStorage.getItem('snagovTH');if(v>0)TH=v}catch(e){}
+const GROUPS=[
+ ['Alimentare cu apă',[
+  ['Aductiune','Aducțiune','l','#5ab4f0',1,0,4],
+  ['ConductaApa','Conducte apă','l','#0b2e6b',1,0,3],
+  ['Bransament','Branșamente','l','#4fa3e0',1,Z2,1.5],
+  ['Vana','Vane','p','#0a3d62',1,Z2,5.62],
+  ['Hidrant','Hidranți','p','#7ddc5a',1,Z2,6.75,'sq'],
+  ['CaminApa','Cămine apă','p','#1d4e89',1,Z2,3.5],
+  ['CaminBransament','Cămine branșament','p','#5aa9e6',0,Z2,3.5],
+  ['Apometru','Apometre','p','#00a6a6',0,Z2,3.38],
+  ['Fiting','Fitinguri','p','#6c8ea4',0,Z2,3.38],
+  ['PutApa','Puțuri apă','p','#003f88',1,Z2,7.88],
+  ['RezervorApa','Rezervoare','p','#00296b',1,Z2,9.0],
+  ['StatieTratareApa','Stații tratare','p','#0077b6',1,Z2,9.0],
+  ['StatieClorinare','Stații clorinare','p','#48cae4',1,Z2,6.75],
+  ['StatiePompareApa','Stații pompare apă','p','#023e8a',1,Z2,7.88],
+  ['PompaApa','Pompe apă','p','#0096c7',1,Z2,5.62],
+  ['Constructii_STA','Construcții STA','a','#0b6fb8',1,Z2,1]]],
+ ['Canalizare',[
+  ['ConductaCanalizare','Colectoare canalizare','l','#f57c00',1,0,3],
+  ['ConductaRefulare','Conducte refulare','l','#c1121f',1,0,3],
+  ['Racord','Racorduri','l','#f5a04a',1,Z2,1.5],
+  ['CaminCanalizare','Cămine canalizare','p','#e06c00',1,Z2,3.5],
+  ['CaminRacord','Cămine racord','p','#c08552',0,Z2,3.5],
+  ['GuraScurgere','Guri de scurgere','p','#7f5539',0,Z2,3.93,'sq'],
+  ['StatiePompareApaUzata','Stații pompare ape uzate','p','#9d0208',1,Z2,7.88],
+  ['StatieEpurare','Stație epurare','p','#6a040f',1,Z2,10.12],
+  ['Constructii_SE','Construcții SE','a','#8a4b14',1,Z2,1]]],
+ ['Cadastru și topografie',[
+  ['LimitaUAT','Limită UAT','a','#e5243b',0,Z2,2],
+  ['LimitaIntravilan','Limită intravilan','a','#f4a261',0,Z2,1.5],
+  ['Hidrografie','Hidrografie','l','#3a86ff',1,Z2,1.5],
+  ['AxStrada','Axe străzi','l','#7b8794',1,Z2,1],
+  ['Carosabil','Carosabil','l','#adb5bd',0,Z2,1],
+  ['Constructii','Construcții','a','#b8b0a2',1,Z2,0.6],
+  ['LimitaParcela','Limite parcele','l','#c9c3b6',0,Z2,0.6],
+  ['NumarPostal','Numere poștale','t','#3d4a55',1,Z2,0]]]
+];
+const map=L.map('map',{preferCanvas:true,zoomControl:true,minZoom:11,maxZoom:22,zoomSnap:0,zoomDelta:0.5,wheelPxPerZoomLevel:120}).setView([44.6958,26.1598],13); // centrul rețelei (Snagov)
+L.control.scale({imperial:false}).addTo(map);
+const R=L.canvas({padding:.5,tolerance:6});
+const BASES={
+ 'Fără':null,
+ 'Hartă':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:19,attribution:'Esri World Street Map'}),
+ 'Ortofoto':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:19,attribution:'Esri World Imagery'})
+};
+let base=null;
+const bm=document.getElementById('bm');
+Object.keys(BASES).forEach((k,i)=>{const b=document.createElement('button');b.type='button';b.textContent=k;b.setAttribute('aria-pressed',i===1);b.onclick=()=>setBase(k);bm.appendChild(b)});
+function setBase(k){if(base)map.removeLayer(base);base=BASES[k];if(base)base.addTo(map).bringToBack();bm.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===k))}
+setBase('Hartă');
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(k,v)=>{if(typeof v==='number'){if(/^NrTopo|NR_INV/i.test(k))return String(Math.round(v));return Number.isInteger(v)?String(v):v.toLocaleString('ro-RO',{maximumFractionDigits:2})}return String(v).trim()};
+const idOf=p=>{for(const k in p)if(/^ID_/i.test(k))return p[k];return p.Denumire||p.Denumire_SE||p.NrPostal||''};
+const LAB=k=>k.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().replace(/^./,c=>c.toUpperCase());
+function popup(def,p){
+  const rows=Object.entries(p).filter(([k])=>!/^ID_/i.test(k)).map(([k,v])=>`<tr><td>${esc(LAB(k))}</td><td>${esc(fmt(k,v))}</td></tr>`).join('');
+  return `<div class="pp"><h3>${esc(idOf(p)||def[1])}</h3><div class="t">${esc(def[1])}</div><table>${rows||'<tr><td>Fără atribute</td><td></td></tr>'}</table></div>`;
+}
+const hl=L.layerGroup().addTo(map);
+let SEL=null;
+function highlight(layer){
+  hl.clearLayers();SEL=layer.getLatLng?layer.getLatLng():layer.getBounds().getCenter();
+  if(layer.getLatLng){hl.addLayer(L.circleMarker(layer.getLatLng(),{radius:12,color:'#e5243b',weight:3,fill:false,renderer:R,interactive:false}))}
+  else hl.addLayer(L.geoJSON(layer.feature,{style:{color:'#e5243b',weight:5,opacity:.9,fill:false},renderer:R,interactive:false}));
+}
+const STATE={}, ALL=[], ldEl=document.getElementById('load');
+let pending=0;
+function make(def,data){
+  const [f,lab,t,col,,,w]=def;
+  const opts={renderer:R,onEachFeature:(ft,l)=>{
+    if(t==='t')return;
+    l.on('click',e=>{L.DomEvent.stopPropagation(e);highlight(l);L.popup({maxWidth:340,autoPanPadding:[20,20]}).setLatLng(e.latlng).setContent(popup(def,ft.properties)).openOn(map)});
+    ALL.push({def,ft,l});
+  }};
+  if(t==='p'&&def[7]==='sq'){const d=Math.round(w*2+2);opts.pointToLayer=(ft,ll)=>L.marker(ll,{icon:L.divIcon({className:'',iconSize:[d,d],html:`<div style="width:${d}px;height:${d}px;background:${col};border:1px solid ${f==='Hidrant'?'#2b5d1a':'#000'};box-sizing:border-box"></div>`})})}
+  else if(t==='p')opts.pointToLayer=(ft,ll)=>L.circleMarker(ll,{radius:w,color:/^Camin/.test(f)?'#000':'#fff',weight:/^Camin/.test(f)?1.6:1.2,fillColor:col,fillOpacity:1,renderer:R});
+  else if(t==='t'){opts.pointToLayer=(ft,ll)=>L.marker(ll,{interactive:false,icon:L.divIcon({className:'',html:`<span class="lbl" style="color:${col};font-size:12px;font-weight:800">${esc(ft.properties.NrPostal||'')}</span>`,iconSize:null})})}
+  else opts.style={color:col,weight:t==='a'?Math.max(w,1):w,opacity:.95,fillColor:col,fillOpacity:t==='a'?(f==='LimitaUAT'||f==='LimitaIntravilan'?0:.35):0,dashArray:f==='LimitaUAT'?'8 6':f==='LimitaIntravilan'?'4 4':null};
+  const gj=L.geoJSON(data,opts);
+  if(f==='AxStrada')streetLabels(data).forEach(m=>gj.addLayer(m));
+  return gj;
+}
+function streetLabels(data){
+  const out=[];
+  for(const ft of data.features){
+    const name=String(ft.properties.Denumire||'').trim();if(!name)continue;
+    const g=ft.geometry;if(!g)continue;
+    const parts=g.type==='LineString'?[g.coordinates]:g.coordinates;
+    let best=null,bl=0;
+    for(const pt of parts){let L0=0;for(let i=1;i<pt.length;i++){const k=Math.cos(pt[i][1]*Math.PI/180);L0+=Math.hypot((pt[i][0]-pt[i-1][0])*k,pt[i][1]-pt[i-1][1])}if(L0>bl){bl=L0;best=pt}}
+    if(!best||best.length<2||bl*111000<40)continue;
+    let half=bl/2,acc=0;
+    for(let i=1;i<best.length;i++){
+      const a=best[i-1],b=best[i],k=Math.cos(b[1]*Math.PI/180);
+      const dx=(b[0]-a[0])*k,dy=b[1]-a[1],d=Math.hypot(dx,dy);
+      if(acc+d>=half||i===best.length-1){
+        const t=d?(half-acc)/d:0,lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
+        let ang=-Math.atan2(dy,dx)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+        out.push(L.marker([lat,lon],{interactive:false,keyboard:false,icon:L.divIcon({className:'',iconSize:null,html:`<span class="lbl st" style="transform:translate(-50%,-50%) rotate(${ang.toFixed(1)}deg)">${esc(name)}</span>`})}));
+        break;
+      }
+      acc+=d;
+    }
+  }
+  return out;
+}
+async function load(def){
+  const s=STATE[def[0]];
+  if(s.layer||s.loading)return s.loading;
+  pending++;ldEl.style.display='block';
+  s.loading=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='data/'+def[0]+'.js';sc.onload=ok;sc.onerror=ko;document.head.appendChild(sc)})
+   .then(()=>{const d=window.GJ[def[0]];s.layer=make(def,d);s.count.textContent=d.features.length;delete window.GJ[def[0]]})
+   .catch(()=>{s.count.textContent='eroare'}).finally(()=>{if(--pending===0)ldEl.style.display='none'});
+  return s.loading;
+}
+const MPI=0.0254/96; // metri per pixel ecran (96 dpi)
+function scaleOf(z=map.getZoom()){const c=map.getCenter();return 40075016.686*Math.cos(c.lat*Math.PI/180)/(256*2**z)/MPI}
+function zoomFor(sc){const c=map.getCenter();return Math.log2(40075016.686*Math.cos(c.lat*Math.PI/180)/(256*sc*MPI))}
+const nf=n=>Math.round(n).toLocaleString('ro-RO');
+const vis=def=>def[5]===0||scaleOf()<=TH*1.001;
+function refresh(){
+  const sc=scaleOf();
+  scIn.value=nf(sc);
+  for(const g of GROUPS)for(const def of g[1]){
+    const s=STATE[def[0]], v=vis(def), ok=s.cb.checked&&v;
+    s.row.classList.toggle('dis',!v);
+    s.row.title=v?'':`Vizibil de la scara 1:${nf(TH)} (acum 1:${nf(sc)})`;
+    if(!s.layer&&!s.loading)s.count.textContent=def[5]?`≤1:${nf(TH)}`:'';
+    if(ok){load(def).then(()=>{if(s.layer&&s.cb.checked&&vis(def)&&!map.hasLayer(s.layer))s.layer.addTo(map)})}
+    else if(s.layer&&map.hasLayer(s.layer))map.removeLayer(s.layer);
+  }
+}
+const LY=document.getElementById('layers');
+for(const [gname,defs] of GROUPS){
+  const h=document.createElement('div');h.className='grp';h.textContent=gname;LY.appendChild(h);
+  for(const def of defs){
+    const row=document.createElement('label');row.className='ly';
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!def[4];
+    const sw=document.createElement('span');sw.className='sw';
+    sw.style.cssText=def[7]==='sq'?`background:${def[3]};width:11px;height:11px;border:1px solid ${def[0]==='Hidrant'?'#2b5d1a':'#000'};margin:0 5px`:def[2]==='p'?`background:${def[3]};width:12px;height:12px;border-radius:50%;margin:0 5px;${/^Camin/.test(def[0])?'border:1.5px solid #000':''}`:def[2]==='a'?`background:${def[3]}55;border:1.5px solid ${def[3]}`:def[2]==='t'?`border-bottom:0;font-size:10px`:`height:${Math.max(2,def[6])}px;background:${def[3]}`;
+    if(def[2]==='t')sw.textContent='12A';
+    const n=document.createElement('span');n.className='n';n.textContent=def[1];
+    const c=document.createElement('span');c.className='c';
+    row.append(cb,sw,n,c);LY.appendChild(row);
+    STATE[def[0]]={cb,row,count:c};
+    cb.addEventListener('change',refresh);
+  }
+}
+const scIn=document.getElementById('sc'), thIn=document.getElementById('th');
+const num=v=>+String(v).replace(/[^\d]/g,'');
+thIn.value=nf(TH);
+scIn.addEventListener('keydown',e=>{if(e.key==='Enter'){const v=num(scIn.value);if(v>=50&&v<=500000){const z=zoomFor(v);if(SEL&&map.getBounds().contains(SEL))map.setView(SEL,z);else map.setZoom(z)}scIn.blur()}});
+scIn.addEventListener('blur',()=>{scIn.value=nf(scaleOf())});
+function setTH(){const v=num(thIn.value);if(v>=50&&v<=500000){TH=v;try{localStorage.setItem('snagovTH',v)}catch(e){}}thIn.value=nf(TH);refresh()}
+thIn.addEventListener('keydown',e=>{if(e.key==='Enter'){setTH();thIn.blur()}});
+thIn.addEventListener('change',setTH);
+map.on('zoomend moveend',refresh);
+refresh();
+// încarcă în fundal straturile de rețea pentru căutare
+setTimeout(()=>{for(const g of GROUPS.slice(0,2))for(const d of g[1])load(d)},800);
+
+const co=document.getElementById('coord');
+map.on('mousemove',e=>{co.textContent=`${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)} · 1:${nf(scaleOf())}`});
+
+const q=document.getElementById('q'), hits=document.getElementById('hits');
+q.addEventListener('input',()=>{
+  const v=q.value.trim().toLowerCase();hits.innerHTML='';
+  if(v.length<2)return;
+  const res=ALL.filter(o=>Object.values(o.ft.properties).some(x=>String(x).toLowerCase().includes(v))).sort((a,b)=>(String(idOf(b.ft.properties)).toLowerCase()===v)-(String(idOf(a.ft.properties)).toLowerCase()===v)).slice(0,40);
+  if(!res.length){hits.innerHTML='<div style="padding:7px 16px;color:var(--mut)">Niciun rezultat în straturile încărcate</div>';return}
+  for(const o of res){
+    const b=document.createElement('button');b.type='button';
+    const p=o.ft.properties;
+    b.textContent=`${idOf(p)||o.def[1]} · ${o.def[1]}${p.Strada||p.STRADA?' · '+String(p.Strada||p.STRADA).trim():''}`;
+    b.onclick=()=>go(o);hits.appendChild(b);
+  }
+});
+function go(o){
+  const s=STATE[o.def[0]];s.cb.checked=true;
+  const l=o.l;
+  if(l.getLatLng)map.setView(l.getLatLng(),Math.max(map.getZoom(),18));else map.fitBounds(l.getBounds(),{maxZoom:19,padding:[40,40]});
+  refresh();
+  setTimeout(()=>{highlight(l);const ll=l.getLatLng?l.getLatLng():l.getBounds().getCenter();L.popup({maxWidth:340}).setLatLng(ll).setContent(popup(o.def,o.ft.properties)).openOn(map)},350);
+  if(innerWidth<=700)side.classList.remove('open');
+}
+const side=document.getElementById('side');
+document.getElementById('toggle').onclick=()=>side.classList.toggle('open');
+side.querySelector('header').addEventListener('click',e=>{if(innerWidth<=700&&e.target!==q)side.classList.toggle('open')});
+map.on('click',()=>{hl.clearLayers();SEL=null});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+(window.GJ=window.GJ||{})["StatieEpurare"]={"type":"FeatureCollection","features":[{"type":"Feature","properties":{"Localitate":"Snagov","Strada":"Soseaua Lunca Ialomitei","NrTopo_SE":"SE1","Denumire_SE":"Statie epurarea Gruiu"},"geometry":{"type":"Point","coordinates":[26.21056,44.738182]}}]};
