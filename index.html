@@ -53,7 +53,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-
 .leaflet-popup-content{margin:12px 14px;font:13px/1.4 Inter,sans-serif;min-width:220px}
 .lbl{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-family:Inter,sans-serif;font-weight:600;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;pointer-events:none}
 .lbl.uat{font-size:14px;font-weight:800;color:#a4161a;letter-spacing:.03em;text-transform:uppercase}
-.lbl.st{font-size:12px;color:#33414c;font-style:italic;letter-spacing:.02em}
+.lbl.st{font-size:12px;color:#000;font-weight:700;font-style:italic;letter-spacing:.02em}
 .pp h3{margin:0 0 2px;font-size:15px}.pp .t{color:#5b6b78;font-size:12px;margin-bottom:8px}
 .pp table{border-collapse:collapse;width:100%}
 .pp td{padding:3px 0;border-bottom:1px solid #e8ecef;vertical-align:top}
@@ -131,7 +131,7 @@ const GROUPS=[
   ['LimitaUAT','Limită UAT','a','#e5243b',1,0,2],
   ['LimitaIntravilan','Limită intravilan','a','#f4a261',0,Z2,1.5],
   ['Hidrografie','Hidrografie','l','#3a86ff',1,Z2,1.5],
-  ['AxStrada','Axe străzi','l','#7b8794',1,Z2,1],
+  ['AxStrada','Axe străzi','l','#000000',1,Z2,1.3],
   ['Carosabil','Carosabil','l','#adb5bd',0,Z2,1],
   ['Constructii','Construcții','a','#b8b0a2',1,Z2,0.6],
   ['LimitaParcela','Limite parcele','l','#c9c3b6',0,Z2,0.6],
@@ -186,7 +186,7 @@ function make(def,data){
   if(t==='p'&&def[7]==='sq'){const d=Math.round(w*2+2);opts.pointToLayer=(ft,ll)=>L.marker(ll,{icon:L.divIcon({className:'',iconSize:[d,d],html:`<div style="width:${d}px;height:${d}px;background:${col};border:1px solid ${f==='Hidrant'?'#2b5d1a':'#000'};box-sizing:border-box"></div>`})})}
   else if(t==='p')opts.pointToLayer=(ft,ll)=>L.circleMarker(ll,{radius:w,color:/^Camin/.test(f)?'#000':'#fff',weight:/^Camin/.test(f)?1.6:1.2,fillColor:col,fillOpacity:1,renderer:R});
   else if(t==='t'){opts.pointToLayer=(ft,ll)=>L.marker(ll,{interactive:false,icon:L.divIcon({className:'',html:`<span class="lbl" style="color:${col};font-size:12px;font-weight:800">${esc(ft.properties.NrPostal||'')}</span>`,iconSize:null})})}
-  else opts.style={color:col,weight:t==='a'?Math.max(w,1):w,opacity:.95,fillColor:col,fillOpacity:t==='a'?(f==='LimitaUAT'||f==='LimitaIntravilan'?0:.35):0,fill:!(f==='LimitaUAT'||f==='LimitaIntravilan'),dashArray:f==='LimitaUAT'?'8 6':f==='LimitaIntravilan'?'4 4':null};
+  else opts.style={color:col,weight:t==='a'?Math.max(w,1):w,opacity:.95,fillColor:col,fillOpacity:t==='a'?(f==='LimitaUAT'||f==='LimitaIntravilan'?0:.35):0,fill:!(f==='LimitaUAT'||f==='LimitaIntravilan'),dashArray:f==='LimitaUAT'?'8 6':f==='LimitaIntravilan'?'4 4':f==='AxStrada'?'6 4':null};
   const gj=L.geoJSON(data,opts);
   if(f==='AxStrada')streetLabels(data).forEach(m=>gj.addLayer(m));
   if(f==='LimitaUAT'){
@@ -210,17 +210,20 @@ function streetLabels(data){
     let best=null,bl=0;
     for(const pt of parts){let L0=0;for(let i=1;i<pt.length;i++){const k=Math.cos(pt[i][1]*Math.PI/180);L0+=Math.hypot((pt[i][0]-pt[i-1][0])*k,pt[i][1]-pt[i-1][1])}if(L0>bl){bl=L0;best=pt}}
     if(!best||best.length<2||bl*111000<40)continue;
-    let half=bl/2,acc=0;
-    for(let i=1;i<best.length;i++){
-      const a=best[i-1],b=best[i],k=Math.cos(b[1]*Math.PI/180);
-      const dx=(b[0]-a[0])*k,dy=b[1]-a[1],d=Math.hypot(dx,dy);
-      if(acc+d>=half||i===best.length-1){
-        const t=d?(half-acc)/d:0,lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
-        let ang=-Math.atan2(dy,dx)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
-        out.push(L.marker([lat,lon],{interactive:false,keyboard:false,icon:L.divIcon({className:'',iconSize:null,html:`<span class="lbl st" style="transform:translate(-50%,-50%) rotate(${ang.toFixed(1)}deg)">${esc(name)}</span>`})}));
-        break;
+    const nL=Math.max(1,Math.floor(bl*111000/300));
+    for(let q=0;q<nL;q++){
+      const half=bl*(q+0.5)/nL;let acc=0;
+      for(let i=1;i<best.length;i++){
+        const a=best[i-1],b=best[i],k=Math.cos(b[1]*Math.PI/180);
+        const dx=(b[0]-a[0])*k,dy=b[1]-a[1],d=Math.hypot(dx,dy);
+        if(acc+d>=half||i===best.length-1){
+          const t=d?Math.min(1,(half-acc)/d):0,lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
+          let ang=-Math.atan2(dy,dx)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+          out.push(L.marker([lat,lon],{interactive:false,keyboard:false,icon:L.divIcon({className:'',iconSize:null,html:`<span class="lbl st" style="transform:translate(-50%,-50%) rotate(${ang.toFixed(1)}deg)">${esc(name)}</span>`})}));
+          break;
+        }
+        acc+=d;
       }
-      acc+=d;
     }
   }
   return out;
@@ -259,6 +262,7 @@ for(const [gname,defs] of GROUPS){
     const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!def[4];
     const sw=document.createElement('span');sw.className='sw';
     sw.style.cssText=def[7]==='sq'?`background:${def[3]};width:11px;height:11px;border:1px solid ${def[0]==='Hidrant'?'#2b5d1a':'#000'};margin:0 5px`:def[2]==='p'?`background:${def[3]};width:12px;height:12px;border-radius:50%;margin:0 5px;${/^Camin/.test(def[0])?'border:1.5px solid #000':''}`:def[2]==='a'?`background:${def[3]}55;border:1.5px solid ${def[3]}`:def[2]==='t'?`border-bottom:0;font-size:10px`:`height:${Math.max(2,def[6])}px;background:${def[3]}`;
+    if(def[0]==='AxStrada')sw.style.cssText='height:2px;background:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 10px)';
     if(def[2]==='t')sw.textContent='12A';
     const n=document.createElement('span');n.className='n';n.textContent=def[1];
     const c=document.createElement('span');c.className='c';
