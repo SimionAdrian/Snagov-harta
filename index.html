@@ -52,6 +52,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-
 #toggle{display:none}
 .leaflet-popup-content{margin:12px 14px;font:13px/1.4 Inter,sans-serif;min-width:220px}
 .lbl{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-family:Inter,sans-serif;font-weight:600;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;pointer-events:none}
+.lbl.uat{font-size:14px;font-weight:800;color:#a4161a;letter-spacing:.03em;text-transform:uppercase}
 .lbl.st{font-size:12px;color:#33414c;font-style:italic;letter-spacing:.02em}
 .pp h3{margin:0 0 2px;font-size:15px}.pp .t{color:#5b6b78;font-size:12px;margin-bottom:8px}
 .pp table{border-collapse:collapse;width:100%}
@@ -127,7 +128,7 @@ const GROUPS=[
   ['StatieEpurare','Stație epurare','p','#6a040f',1,Z2,10.12],
   ['Constructii_SE','Construcții SE','a','#8a4b14',1,Z2,1]]],
  ['Cadastru și topografie',[
-  ['LimitaUAT','Limită UAT','a','#e5243b',0,Z2,2],
+  ['LimitaUAT','Limită UAT','a','#e5243b',1,0,2],
   ['LimitaIntravilan','Limită intravilan','a','#f4a261',0,Z2,1.5],
   ['Hidrografie','Hidrografie','l','#3a86ff',1,Z2,1.5],
   ['AxStrada','Axe străzi','l','#7b8794',1,Z2,1],
@@ -138,6 +139,14 @@ const GROUPS=[
 ];
 const map=L.map('map',{preferCanvas:true,zoomControl:true,minZoom:11,maxZoom:22,zoomSnap:0,zoomDelta:0.5,wheelPxPerZoomLevel:120}).setView([44.6958,26.1598],13); // centrul rețelei (Snagov)
 L.control.scale({imperial:false}).addTo(map);
+const HomeCtl=L.Control.extend({options:{position:'topleft'},onAdd(){
+  const d=L.DomUtil.create('div','leaflet-bar');const a=L.DomUtil.create('a','',d);
+  a.href='#';a.title='Înapoi la vederea de start';a.setAttribute('role','button');a.setAttribute('aria-label','Acasă');
+  a.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" style="vertical-align:middle" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="#333"/></svg>';
+  L.DomEvent.disableClickPropagation(d);
+  L.DomEvent.on(a,'click',e=>{L.DomEvent.preventDefault(e);map.closePopup();hl.clearLayers();SEL=null;map.setView([44.6958,26.1598],13)});
+  return d}});
+new HomeCtl().addTo(map);
 const R=L.canvas({padding:.5,tolerance:6});
 const BASES={
  'Fără':null,
@@ -177,10 +186,20 @@ function make(def,data){
   if(t==='p'&&def[7]==='sq'){const d=Math.round(w*2+2);opts.pointToLayer=(ft,ll)=>L.marker(ll,{icon:L.divIcon({className:'',iconSize:[d,d],html:`<div style="width:${d}px;height:${d}px;background:${col};border:1px solid ${f==='Hidrant'?'#2b5d1a':'#000'};box-sizing:border-box"></div>`})})}
   else if(t==='p')opts.pointToLayer=(ft,ll)=>L.circleMarker(ll,{radius:w,color:/^Camin/.test(f)?'#000':'#fff',weight:/^Camin/.test(f)?1.6:1.2,fillColor:col,fillOpacity:1,renderer:R});
   else if(t==='t'){opts.pointToLayer=(ft,ll)=>L.marker(ll,{interactive:false,icon:L.divIcon({className:'',html:`<span class="lbl" style="color:${col};font-size:12px;font-weight:800">${esc(ft.properties.NrPostal||'')}</span>`,iconSize:null})})}
-  else opts.style={color:col,weight:t==='a'?Math.max(w,1):w,opacity:.95,fillColor:col,fillOpacity:t==='a'?(f==='LimitaUAT'||f==='LimitaIntravilan'?0:.35):0,dashArray:f==='LimitaUAT'?'8 6':f==='LimitaIntravilan'?'4 4':null};
+  else opts.style={color:col,weight:t==='a'?Math.max(w,1):w,opacity:.95,fillColor:col,fillOpacity:t==='a'?(f==='LimitaUAT'||f==='LimitaIntravilan'?0:.35):0,fill:!(f==='LimitaUAT'||f==='LimitaIntravilan'),dashArray:f==='LimitaUAT'?'8 6':f==='LimitaIntravilan'?'4 4':null};
   const gj=L.geoJSON(data,opts);
   if(f==='AxStrada')streetLabels(data).forEach(m=>gj.addLayer(m));
+  if(f==='LimitaUAT'){
+    const best={};
+    gj.eachLayer(l=>{const n=l.feature&&l.feature.properties.DenumireUAT;if(!n||!l.getBounds)return;const b=l.getBounds(),a=(b.getEast()-b.getWest())*(b.getNorth()-b.getSouth());if(!best[n]||a>best[n].a)best[n]={a,l}});
+    for(const n in best){const c=ctr(best[n].l);gj.addLayer(L.marker(c,{interactive:false,keyboard:false,icon:L.divIcon({className:'',iconSize:null,html:`<span class="lbl uat">${esc(n)}</span>`})}))}
+  }
   return gj;
+}
+function ctr(l){
+  let r=l.getLatLngs();while(Array.isArray(r[0]))r=r.reduce((m,x)=>{const y=Array.isArray(x[0])?x[0]:x;return y.length>(Array.isArray(m[0])?m[0]:m).length?x:m});
+  let A=0,X=0,Y=0;for(let i=0,j=r.length-1;i<r.length;j=i++){const f=r[j].lng*r[i].lat-r[i].lng*r[j].lat;A+=f;X+=(r[j].lng+r[i].lng)*f;Y+=(r[j].lat+r[i].lat)*f}
+  return A?L.latLng(Y/(3*A),X/(3*A)):l.getBounds().getCenter();
 }
 function streetLabels(data){
   const out=[];
